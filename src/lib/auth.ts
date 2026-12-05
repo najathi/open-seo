@@ -33,7 +33,10 @@ import { resolveSignInHostedOrganization } from "@/server/auth/default-hosted-or
 import { onInvitationAccepted } from "@/server/auth/invited-member";
 import { AuthRepository } from "@/server/auth/repositories/AuthRepository";
 import { GoogleAccountService } from "@/server/features/google/GoogleAccountService";
-import { assertStandaloneSignUpOpen } from "@/server/standalone/sign-up";
+import {
+  assertStandaloneSignUpOpen,
+  isStandaloneSignUpOpen,
+} from "@/server/standalone/sign-up";
 import { isSelfHostedGoogleSignInEnabled } from "@/server/auth/self-hosted-google-sign-in";
 import {
   assertChatGptSignInOffered,
@@ -434,6 +437,17 @@ function createAuth() {
           // has no shared credit pool to protect, so it's left untouched.
           before: async (user, ctx) => {
             if (!isHostedAuthMode(env.AUTH_MODE)) {
+              // Self-hosted registration is closed: Google sign-in only
+              // creates an account for an invited address (or the first one).
+              if (
+                ctx?.path === "/callback/:id" &&
+                !(await isStandaloneSignUpOpen(user.email))
+              ) {
+                throw new APIError("FORBIDDEN", {
+                  message:
+                    "Registration is closed. Ask an administrator for an invitation.",
+                });
+              }
               return { data: user };
             }
             await assertSignUpEmailAccepted(user.email, ctx?.path);
@@ -590,11 +604,9 @@ function getSocialProviders() {
   // social-login config here, otherwise getAuth() construction would be coupled
   // to Google creds rather than just BETTER_AUTH_SECRET.
   if (isSelfHostedGoogleSignInEnabled(env)) {
-    // Existing accounts only: a Google account with no matching user is
-    // refused instead of becoming a new account.
-    return {
-      google: { ...getGoogleSocialProviderConfig(), disableSignUp: true },
-    };
+    // New accounts are gated in databaseHooks.user.create: Google may only
+    // create one for an address with a pending invitation, like the email form.
+    return { google: getGoogleSocialProviderConfig() };
   }
   if (!isHostedAuthMode(env.AUTH_MODE)) {
     return {};
