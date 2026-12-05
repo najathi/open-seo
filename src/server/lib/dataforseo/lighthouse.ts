@@ -21,6 +21,16 @@ import type { StoredLighthousePayload } from "@/server/lib/lighthouseStoredPaylo
 const LIGHTHOUSE_PATH = "/v3/on_page/lighthouse/live/json";
 const REQUEST_TIMEOUT_MS = 60_000;
 
+// Lighthouse's emulated user agents with the " Chrome-Lighthouse" suffix that
+// PageSpeed Insights sends. Firewalls that allow Lighthouse match on that
+// token, and the provider's default user agent leaves it out; without it the
+// document request can be refused and the run fails with
+// ERRORED_DOCUMENT_REQUEST.
+const MOBILE_USER_AGENT =
+  "Mozilla/5.0 (Linux; Android 11; moto g power (2022)) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Mobile Safari/537.36 Chrome-Lighthouse";
+const DESKTOP_USER_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36 Chrome-Lighthouse";
+
 // One payload read+parse at a time per isolate. This module runs in the
 // open-seo-audit worker, and the raw Lighthouse payload (1-10MB, held several
 // times over while parsing) is the operation that OOMed the main worker;
@@ -56,6 +66,10 @@ export async function fetchLighthouseResult(input: {
           url: input.url,
           for_mobile: input.strategy === "mobile",
           categories: [...requestCategories],
+          custom_user_agent:
+            input.strategy === "mobile"
+              ? MOBILE_USER_AGENT
+              : DESKTOP_USER_AGENT,
         },
       ],
       { maxServerErrorRetries: 0, signal: controller.signal },
