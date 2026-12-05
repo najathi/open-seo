@@ -34,6 +34,7 @@ import { onInvitationAccepted } from "@/server/auth/invited-member";
 import { AuthRepository } from "@/server/auth/repositories/AuthRepository";
 import { GoogleAccountService } from "@/server/features/google/GoogleAccountService";
 import { assertStandaloneSignUpOpen } from "@/server/standalone/sign-up";
+import { isSelfHostedGoogleSignInEnabled } from "@/server/auth/self-hosted-google-sign-in";
 import {
   assertChatGptSignInOffered,
   assertChatGptSignUpEmailVerified,
@@ -229,6 +230,19 @@ function createAuth() {
       },
     },
     ...baseAuthConfig,
+    // Password accounts never verify their address by email, so linking a
+    // Google sign-in to one relies on Google having verified the address.
+    ...(isSelfHostedGoogleSignInEnabled(env)
+      ? {
+          account: {
+            ...baseAuthConfig.account,
+            accountLinking: {
+              ...baseAuthConfig.account?.accountLinking,
+              requireLocalEmailVerified: false,
+            },
+          },
+        }
+      : {}),
     // Standalone reads every session from the database so an operator
     // password reset revokes it at once; hosted keeps the signed-cookie cache
     // (see auth-options.ts for the trade-off).
@@ -575,6 +589,13 @@ function getSocialProviders() {
   // Analytics grants use (googleOAuth.ts) — so it must NOT require the
   // social-login config here, otherwise getAuth() construction would be coupled
   // to Google creds rather than just BETTER_AUTH_SECRET.
+  if (isSelfHostedGoogleSignInEnabled(env)) {
+    // Existing accounts only: a Google account with no matching user is
+    // refused instead of becoming a new account.
+    return {
+      google: { ...getGoogleSocialProviderConfig(), disableSignUp: true },
+    };
+  }
   if (!isHostedAuthMode(env.AUTH_MODE)) {
     return {};
   }

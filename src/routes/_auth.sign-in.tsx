@@ -55,7 +55,6 @@ function SignInPage() {
   // nobody to sign in, so its first visitor is sent to create the admin
   // account instead.
   const emailOnly = isBetterAuthMode && !isHostedMode;
-  const emailFormVisible = showEmailForm || emailOnly;
   const google = useSocialAuth("google", { redirectTo });
   const chatGpt = useSocialAuth("chatgpt", { redirectTo });
   // Someone who chose "Continue with ChatGPT" in ChatGPT's connect window has
@@ -81,6 +80,10 @@ function SignInPage() {
     enabled: emailOnly,
   });
   const firstAccount = signUpStatus.data?.firstAccount === true;
+  // A self-hosted install can also offer Sign in with Google to its existing
+  // accounts (SELF_HOSTED_GOOGLE_SIGN_IN).
+  const googleSignIn = emailOnly && signUpStatus.data?.googleSignIn === true;
+  const emailFormVisible = showEmailForm || (emailOnly && !googleSignIn);
   useEffect(() => {
     if (!firstAccount) return;
     void navigate({
@@ -200,7 +203,7 @@ function SignInPage() {
         <>
           <AuthMethodChooser
             googleLabel="Continue with Google"
-            disabled={!isHostedMode}
+            disabled={!isHostedMode && !googleSignIn}
             google={google}
             chatGpt={chatGptEnabled ? chatGpt : undefined}
             onContinueWithEmail={() => {

@@ -2,6 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { env } from "cloudflare:workers";
 import { getAuthMode } from "@/lib/auth-mode";
 import { isChatGptSignInOffered } from "@/server/auth/chatgpt-sign-in";
+import { isSelfHostedGoogleSignInEnabled } from "@/server/auth/self-hosted-google-sign-in";
 
 // Unauthenticated: tells the sign-in and sign-up pages whether this standalone
 // installation still has no account, so its first visitor can create the
@@ -14,7 +15,11 @@ async function handleSignUpStatusRequest(): Promise<Response> {
     firstAccount = await isFirstAccountOpen();
   }
   return Response.json(
-    { firstAccount, chatGptSignIn: await isChatGptSignInOffered(env) },
+    {
+      firstAccount,
+      chatGptSignIn: await isChatGptSignInOffered(env),
+      googleSignIn: isSelfHostedGoogleSignInEnabled(env),
+    },
     { headers: { "cache-control": "no-store" } },
   );
 }
